@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام مطابقة وتعبئة كشف النقاط والتقديرات</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Tajawal & Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <!-- ExcelJS: Preserves original workbook formatting, borders, merges, fonts, RTL, and sheets in-place -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- SheetJS (XLSX): Fallback reader for .xls and grades source files -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- PDF.js: Extracts text from PDF grades sheets -->
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <!-- JSZip: Extracts XML content from Word (.docx) grades sheets -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'Tajawal', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .dropzone-active {
+      border-color: #059669 !important;
+      background-color: #ecfdf5 !important;
+    }
+    /* Active radio card styling */
+    .mode-card input:checked + div {
+      border-color: #059669;
+      background-color: #ecfdf5;
+      box-shadow: 0 4px 14px rgba(5, 150, 105, 0.14);
+    }
+    .mode-card input:checked + div .mode-check {
+      background-color: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Header -->
+  <header class="bg-gradient-to-l from-emerald-950 via-emerald-900 to-teal-800 text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5 text-center md:text-right">
+        <div class="bg-white/10 p-3 rounded-2xl border border-white/20 shrink-0">
+          <svg class="w-8 h-8 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">المساعد الذكي لحجز النقاط والتقديرات</h1>
+          <p class="text-emerald-100 text-xs sm:text-sm mt-0.5">يملأ نفس ورقة الإدارة الأصلية مع الحفاظ الكامل على تنسيقها وأوراقها دون تغيير</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="btn-demo" type="button" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold border border-white/25 transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          تجربة مثال جاهز
+        </button>
+        <button id="btn-reset" type="button" class="px-4 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          إعادة ضبط
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- STEP 1: Mode Selection -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">أولاً</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-800">اختر ماذا تريد أن يملأ التطبيق في ورقة الإدارة:</h2>
+        </div>
+        <span class="text-xs font-semibold text-slate-500">يتم تحديث الخلايا والتقديرات فوراً عند التغيير</span>
+      </div>
+
+      <!-- 4 Mode Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- Option 1: Devoir Only -->
+        <label class="mode-card cursor-pointer block">
+          <input type="radio" name="fillMode" value="devoir_only" class="hidden" />
+          <div class="border-2 border-slate-200 rounded-2xl p-4 transition hover:border-emerald-400 h-full flex flex-col justify-between bg-white">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="mode-check w-6 h-6 rounded-full border-2 border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 transition">✓</div>
+                <span class="inline-block text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-md">العمود F فقط</span>
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900">فروض فقط (الفرض /20)</h3>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              يملأ خانة <strong>الفرض /20</strong> (العمود F) فقط من ورقة النقاط ويكتب التقدير في العمود H دون المساس بالاختبار.
+            </p>
+          </div>
+        </label>
+
+        <!-- Option 2: Examen Only -->
+        <label class="mode-card cursor-pointer block">
+          <input type="radio" name="fillMode" value="exam_only" class="hidden" />
+          <div class="border-2 border-slate-200 rounded-2xl p-4 transition hover:border-emerald-400 h-full flex flex-col justify-between bg-white">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="mode-check w-6 h-6 rounded-full border-2 border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 transition">✓</div>
+                <span class="inline-block text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200/70 px-2.5 py-0.5 rounded-md">العمود G فقط</span>
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900">اختبارات فقط (الاختبار /20)</h3>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              يملأ خانة <strong>الاختبار /20</strong> (العمود G) فقط من ورقة النقاط ويكتب التقدير في العمود H دون المساس بالفرض.
+            </p>
+          </div>
+        </label>
+
+        <!-- Option 3: Both Devoir & Examen -->
+        <label class="mode-card cursor-pointer block">
+          <input type="radio" name="fillMode" value="both" checked class="hidden" />
+          <div class="border-2 border-slate-200 rounded-2xl p-4 transition hover:border-emerald-400 h-full flex flex-col justify-between bg-white">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="mode-check w-6 h-6 rounded-full border-2 border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 transition">✓</div>
+                <span class="inline-block text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200/70 px-2.5 py-0.5 rounded-md">العمود F و G معاً</span>
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900">فروض واختبارات معاً</h3>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              يملأ <strong>الفرض /20 (F)</strong> و<strong>الاختبار /20 (G)</strong> معاً من ورقة النقاط ويكتب التقدير في العمود H.
+            </p>
+          </div>
+        </label>
+
+        <!-- Option 4: Appreciations Only -->
+        <label class="mode-card cursor-pointer block">
+          <input type="radio" name="fillMode" value="appreciation_only" class="hidden" />
+          <div class="border-2 border-slate-200 rounded-2xl p-4 transition hover:border-emerald-400 h-full flex flex-col justify-between bg-white">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="mode-check w-6 h-6 rounded-full border-2 border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold shrink-0 transition">✓</div>
+                <span class="inline-block text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/70 px-2.5 py-0.5 rounded-md">العمود H فقط</span>
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900">تقديرات فقط (العمود H)</h3>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              يملأ خانة <strong>التقديرات (H)</strong> فقط دون تغيير نقاط الفرض (F) أو الاختبار (G) الموجودة أصلاً في ورقة الإدارة.
+            </p>
+          </div>
+        </label>
+      </div>
+
+      <!-- Sub-options: Appreciation Basis & Editable Rating Ranges/Phrases -->
+      <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <div class="lg:col-span-5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="appreciation-basis" class="text-xs font-extrabold text-slate-700">أساس حساب التقدير (العمود H):</label>
+            <button type="button" id="btn-swap-grades" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold border border-amber-300 transition cursor-pointer">
+              ⇄ عكس ترتيب الفرض والاختبار
+            </button>
+          </div>
+          <select id="appreciation-basis" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:border-emerald-500">
+            <option value="auto">تلقائي حسب وضع التعبئة (الفرض / الاختبار / معدل الفرض والاختبار)</option>
+            <option value="avg_fe">معدل (الفرض F + الاختبار G) ÷ 2</option>
+            <option value="avg_efg">معدل الفصل (تقويم E + الفرض F + الاختبار G) ÷ 3</option>
+            <option value="exam_only">نقطة الاختبار فقط (G)</option>
+            <option value="devoir_only">نقطة الفرض فقط (F)</option>
+          </select>
+        </div>
+
+        <div class="lg:col-span-7 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-700">تخصيص التقدير / الملاحظة لكل مجال (عدّل النقاط «من / إلى» والعبارة لتُملأ تلقائياً):</span>
+            <button type="button" id="btn-reset-phrases" class="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">استعادة الافتراضي</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Tier 1: Low (Default 1 to 8, also covers < 10 when max <= 9.99) -->
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[11px] font-bold flex-wrap">
+                <span>المجال 1 (وأقل من 10):</span>
+                <div class="flex items-center gap-1">
+                  <span>من</span>
+                  <input id="range-low-min" type="number" step="0.25" min="0" max="20" value="1" class="range-input w-14 px-1.5 py-0.5 rounded border border-rose-300 bg-white text-center font-extrabold text-rose-950 focus:outline-none focus:border-rose-500" />
+                  <span>إلى</span>
+                  <input id="range-low-max" type="number" step="0.25" min="0" max="20" value="8" class="range-input w-14 px-1.5 py-0.5 rounded border border-rose-300 bg-white text-center font-extrabold text-rose-950 focus:outline-none focus:border-rose-500" />
+                </div>
+              </div>
+              <input id="phrase-low" type="text" value="عمل دون الوسط" class="phrase-input w-full px-2.5 py-1.5 rounded-lg border border-rose-300 bg-white text-xs font-extrabold text-rose-950 focus:outline-none focus:border-rose-500" />
+            </div>
+
+            <!-- Tier 2: Mid (Default 10 to 12.99) -->
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[11px] font-bold flex-wrap">
+                <span>المجال 2:</span>
+                <div class="flex items-center gap-1">
+                  <span>من</span>
+                  <input id="range-mid-min" type="number" step="0.25" min="0" max="20" value="10" class="range-input w-14 px-1.5 py-0.5 rounded border border-amber-300 bg-white text-center font-extrabold text-amber-950 focus:outline-none focus:border-amber-500" />
+                  <span>إلى</span>
+                  <input id="range-mid-max" type="number" step="0.25" min="0" max="20" value="12.99" class="range-input w-14 px-1.5 py-0.5 rounded border border-amber-300 bg-white text-center font-extrabold text-amber-950 focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
+              <input id="phrase-mid" type="text" value="عمل متوسط" class="phrase-input w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-extrabold text-amber-950 focus:outline-none focus:border-amber-500" />
+            </div>
+
+            <!-- Tier 3: High (Default 13 to 15.99) -->
+            <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[11px] font-bold flex-wrap">
+                <span>المجال 3:</span>
+                <div class="flex items-center gap-1">
+                  <span>من</span>
+                  <input id="range-high-min" type="number" step="0.25" min="0" max="20" value="13" class="range-input w-14 px-1.5 py-0.5 rounded border border-sky-300 bg-white text-center font-extrabold text-sky-950 focus:outline-none focus:border-sky-500" />
+                  <span>إلى</span>
+                  <input id="range-high-max" type="number" step="0.25" min="0" max="20" value="15.99" class="range-input w-14 px-1.5 py-0.5 rounded border border-sky-300 bg-white text-center font-extrabold text-sky-950 focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+              <input id="phrase-high" type="text" value="جيد جدا وفقك الله" class="phrase-input w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs font-extrabold text-sky-950 focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <!-- Tier 4: Top (Default 16 to 20) -->
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[11px] font-bold flex-wrap">
+                <span>المجال 4:</span>
+                <div class="flex items-center gap-1">
+                  <span>من</span>
+                  <input id="range-top-min" type="number" step="0.25" min="0" max="20" value="16" class="range-input w-14 px-1.5 py-0.5 rounded border border-emerald-300 bg-white text-center font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-500" />
+                  <span>إلى</span>
+                  <input id="range-top-max" type="number" step="0.25" min="0" max="20" value="20" class="range-input w-14 px-1.5 py-0.5 rounded border border-emerald-300 bg-white text-center font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-500" />
+                </div>
+              </div>
+              <input id="phrase-top" type="text" value="بارك الله فيك ونفع بك" class="phrase-input w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: Upload Administration Sheet & Grades Sheet -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Card 1: Administration Excel File -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">ثانياً</span>
+            <span id="admin-file-badge" class="text-xs font-semibold text-slate-400">في انتظار ملف الإدارة...</span>
+          </div>
+          <h3 class="text-lg font-extrabold text-slate-800 mb-1">ورقة الإدارة الأصلية (ملف Excel .xlsx)</h3>
+          <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+            ارفع نفس الملف المرسل من الإدارة؛ سيُعدَّل في مكانه مع الحفاظ الكامل على شكل الجدول الأصلي وجميع أوراق الأفواج (اللقب B، الاسم C، الفرض F، الاختبار G، التقديرات H من السطر 9).
+          </p>
+
+          <div id="dropzone-admin" class="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center hover:border-emerald-500 hover:bg-emerald-50/40 transition cursor-pointer">
+            <input type="file" id="input-admin" accept=".xlsx,.xls" class="hidden" />
+            <div class="mx-auto w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+            </div>
+            <p class="text-sm font-bold text-slate-700">اضغط لاختيار ملف الإدارة (.xlsx) أو اسحبه هنا</p>
+            <div id="admin-file-info" class="hidden mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+          <span>سطر بداية التلاميذ (يُكتشف تلقائياً ويمكن تعديله):</span>
+          <input type="number" id="start-row-input" value="9" min="1" max="50" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-center font-bold text-slate-800 focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <!-- Card 2: Grades Source File (PDF / Excel / Word .docx / Paste) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-extrabold">ثالثاً</span>
+            <span id="grades-file-badge" class="text-xs font-semibold text-slate-400">في انتظار ورقة النقاط...</span>
+          </div>
+          <h3 class="text-lg font-extrabold text-slate-800 mb-1">ورقة النقاط (ملف PDF أو Excel أو Word)</h3>
+          <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+            ارفع ملف PDF أو Excel أو Word (.docx) الذي يحتوي على أسماء التلاميذ ونقاطهم ليطابقها التطبيق تلقائياً حسب اللقب والاسم أو رقم التعريف.
+          </p>
+
+          <div id="dropzone-grades" class="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center hover:border-sky-500 hover:bg-sky-50/40 transition cursor-pointer">
+            <input type="file" id="input-grades" accept=".pdf,.xlsx,.xls,.csv,.docx,.txt" class="hidden" />
+            <div class="mx-auto w-12 h-12 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+              </svg>
+            </div>
+            <p class="text-sm font-bold text-slate-700">اضغط لاختيار ملف النقاط (PDF أو Excel أو Word) أو اسحبه هنا</p>
+            <div id="grades-file-info" class="hidden mt-3 p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-slate-500">هل ملف الـ PDF ممسوح ضوئياً أو لم يُقرأ؟</span>
+          <div class="flex items-center gap-3">
+            <button type="button" id="btn-toggle-inspector" class="hidden text-xs font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer">
+              فحص النص المستخرج
+            </button>
+            <button type="button" id="btn-toggle-paste" class="text-xs font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer">
+              لصق الأسماء والنقاط يدوياً
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Diagnostic Inspector for Extracted Grades -->
+    <section id="inspector-section" class="hidden bg-amber-50/70 rounded-2xl shadow-sm border border-amber-200 p-5 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-extrabold text-amber-900">فاحص البيانات المستخرجة من ملف النقاط</h3>
+          <p class="text-xs text-amber-800">يعرض السجلات التي استطاع البرنامج قراءتها من ملفك للتأكد من صحتها.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="pdf-col-order" class="text-xs font-bold text-amber-900">ترتيب النقطتين في الملف:</label>
+          <select id="pdf-col-order" class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold text-slate-800">
+            <option value="first_second">الأولى = فرض ، الثانية = اختبار</option>
+            <option value="second_first">الأولى = اختبار ، الثانية = فرض (معكوس RTL)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-xl border border-amber-200 p-3 max-h-48 overflow-y-auto">
+          <div class="text-xs font-extrabold text-slate-700 mb-2">السجلات المستخرجة (<span id="inspector-count">0</span>):</div>
+          <div id="inspector-parsed-list" class="text-xs space-y-1 text-slate-700"></div>
+        </div>
+        <div class="bg-white rounded-xl border border-amber-200 p-3 max-h-48 overflow-y-auto">
+          <div class="text-xs font-extrabold text-slate-700 mb-2">النص الخام المقروء من الملف (للمراجعة):</div>
+          <pre id="inspector-raw-text" class="text-[11px] text-slate-600 whitespace-pre-wrap font-sans leading-relaxed"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Manual Text Paste Section -->
+    <section id="paste-section" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-800">لصق الأسماء والنقاط مباشرة (نسخ من PDF أو Word أو Excel)</h3>
+          <p class="text-xs text-slate-500">انسخ الجدول من ملف الـ PDF أو Word والصقه هنا، ثم اضغط على زر الاستخراج.</p>
+        </div>
+        <button type="button" id="btn-parse-paste" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer shrink-0">
+          استخراج ومطابقة النص الآن
+        </button>
+      </div>
+      <textarea id="manual-paste-text" rows="5" placeholder="مثال (نقطة واحدة أو نقطتان لكل تلميذ):
+بلوط محمد المخلص 17.5 18.0
+بن رابح أيهم 14 15.5
+بن رابح عبير 11.5
+بوشرف آية 7.5 8" class="w-full p-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-sky-500 font-sans"></textarea>
+    </section>
+
+    <!-- Results Dashboard & Table -->
+    <section id="results-dashboard" class="hidden space-y-6">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs font-semibold text-slate-500">إجمالي تلاميذ ملف الإدارة</p>
+          <p id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-slate-800 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200 bg-emerald-50/40">
+          <p class="text-xs font-semibold text-emerald-700">تلاميذ تمت تعبئة نقاطهم</p>
+          <p id="kpi-matched" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-amber-200 bg-amber-50/40">
+          <p class="text-xs font-semibold text-amber-700">تلاميذ لم يُعثر على نقاطهم</p>
+          <p id="kpi-unmatched" class="text-2xl sm:text-3xl font-extrabold text-amber-700 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-200 bg-sky-50/40">
+          <p class="text-xs font-semibold text-sky-700">المعدل العام للنقاط المملوءة</p>
+          <p id="kpi-average" class="text-2xl sm:text-3xl font-extrabold text-sky-700 mt-1">0.00</p>
+        </div>
+      </div>
+
+      <!-- Download Action Banner -->
+      <div class="bg-gradient-to-l from-emerald-900 to-teal-700 rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <h3 class="text-lg font-extrabold" id="download-banner-title">ملف الإدارة الأصلي جاهز للتنزيل بعد التعبئة!</h3>
+          <p class="text-emerald-100 text-xs sm:text-sm mt-0.5" id="download-banner-desc">
+            يتم الحفاظ على نفس ورقة الإدارة الأصلية بكل تنسيقاتها وأعمدتها وأوراقها دون تصميم ورقة جديدة.
+          </p>
+        </div>
+        <button id="btn-download-excel" type="button" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2 cursor-pointer shrink-0">
+          <svg class="w-5 h-5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          تنزيل نفس ورقة الإدارة مملوءة (.xlsx)
+        </button>
+      </div>
+
+      <!-- Interactive Preview & Manual Fix Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-800">معاينة وتدقيق الخلايا التي ستُملأ داخل ورقة الإدارة</h3>
+            <p class="text-xs text-slate-500">يمكنك تعديل أي نقطة أو ملاحظة مباشرة أو ربط التلميذ يدوياً من القائمة المنسدلة إذا اختلف اسمه في الملف.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-sheet" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white focus:outline-none focus:border-emerald-500">
+              <option value="ALL">جميع الأفواج / الأوراق</option>
+            </select>
+            <select id="filter-status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white focus:outline-none focus:border-emerald-500">
+              <option value="ALL">جميع التلاميذ</option>
+              <option value="MATCHED">تم التطابق والتعبئة</option>
+              <option value="UNMATCHED">غير مطابق (يحتاج مراجعة)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[560px]">
+          <table class="w-full text-right border-collapse">
+            <thead class="bg-slate-100 text-slate-700 text-xs font-extrabold sticky top-0 z-10 border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-3">الفوج</th>
+                <th class="py-3 px-3">اللقب (B)</th>
+                <th class="py-3 px-3">الاسم (C)</th>
+                <th class="py-3 px-3 text-center">تقويم (E)</th>
+                <th class="py-3 px-3 text-center bg-emerald-50/70">الفرض /20 (F)</th>
+                <th class="py-3 px-3 text-center bg-sky-50/70">الاختبار /20 (G)</th>
+                <th class="py-3 px-3">التقديرات (H)</th>
+                <th class="py-3 px-3">المطابقة / الربط اليدوي</th>
+              </tr>
+            </thead>
+            <tbody id="preview-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-10">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500">
+      يعمل التطبيق محلياً بالكامل داخل متصفحك ويحافظ على تنسيق ورقة الإدارة الأصلية عبر ExcelJS.
+    </div>
+  </footer>
+
+  <script>
+    // Safely configure PDF.js worker if available
+    try {
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+      }
+    } catch (workerErr) {
+      console.warn('PDF.js worker setup warning:', workerErr);
+    }
+
+    // Customizable Rating Scale Tiers & Phrases (user can edit ranges "من / إلى" and phrases)
+    const ratingConfig = {
+      low:  { min: 1,  max: 8,     phrase: 'عمل دون الوسط' },
+      mid:  { min: 10, max: 12.99, phrase: 'عمل متوسط' },
+      high: { min: 13, max: 15.99, phrase: 'جيد جدا وفقك الله' },
+      top:  { min: 16, max: 20,    phrase: 'بارك الله فيك ونفع بك' }
+    };
+
+    // Resolve rating tier ('top' | 'high' | 'mid' | 'low') with clean fallbacks for gaps or < min
+    function resolveRatingTier(score) {
+      if (score === null || score === undefined || isNaN(score)) return null;
+      const { low, mid, high, top } = ratingConfig;
+
+      const inRange = (val, tier) => {
+        const lo = Math.min(tier.min, tier.max);
+        const hi = Math.max(tier.min, tier.max);
+        return val >= lo && val <= hi;
+      };
+
+      if (inRange(score, top)) return 'top';
+      if (inRange(score, high)) return 'high';
+      if (inRange(score, mid)) return 'mid';
+      if (inRange(score, low)) return 'low';
+
+      const lowestBound = Math.min(low.min, low.max, mid.min, mid.max, high.min, high.max, top.min, top.max);
+      if (score < lowestBound) return 'low';
+
+      const lowMax = Math.max(low.min, low.max);
+      const midMin = Math.min(mid.min, mid.max);
+      if (score > lowMax && score < midMin) {
+        return score < 10 ? 'low' : 'mid';
+      }
+
+      const midMax = Math.max(mid.min, mid.max);
+      const highMin = Math.min(high.min, high.max);
+      if (score > midMax && score < highMin) return 'high';
+
+      const highMax = Math.max(high.min, high.max);
+      const topMin = Math.min(top.min, top.max);
+      if (score > highMax && score < topMin) return 'top';
+
+      return score > Math.max(top.min, top.max) ? 'top' : 'low';
+    }
+
+    function getAppreciation(score) {
+      const tier = resolveRatingTier(score);
+      if (!tier) return '';
+      return ratingConfig[tier].phrase;
+    }
+
+    function getAppreciationBadgeClass(score) {
+      const tier = resolveRatingTier(score);
+      if (!tier) return 'bg-slate-100 text-slate-400';
+      if (tier === 'top') return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+      if (tier === 'high') return 'bg-sky-100 text-sky-800 border border-sky-200';
+      if (tier === 'mid') return 'bg-amber-100 text-amber-800 border border-amber-200';
+      return 'bg-rose-100 text-rose-800 border border-rose-200';
+    }
+
+    // Application State
+    const state = {
+      excelJsWorkbook: null,
+      adminFileName: '',
+      adminStudents: [],
+      extractedGradesMap: new Map(),
+      extractedIdMap: new Map(),
+      extractedGradesList: [],
+      rawExtractedLines: [],
+      isSwapped: false,
+    };
+
+    // Toast Notification Helper
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-800 text-white border-emerald-600',
+        error: 'bg-rose-700 text-white border-rose-500',
+        warning: 'bg-amber-600 text-white border-amber-400',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-bold transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    // Normalize Arabic Text for Reliable Name Matching
+    function normalizeArabic(text) {
+      if (text === null || text === undefined) return '';
+      let s = String(text).trim();
+      s = s.replace(/[\u0640\u064B-\u065F\u0670]/g, '');
+      s = s.replace(/[أإآٱ]/g, 'ا');
+      s = s.replace(/ى/g, 'ي');
+      s = s.replace(/ة/g, 'ه');
+      s = s.replace(/[^\u0621-\u064Aa-zA-Z\s]/g, ' ');
+      s = s.replace(/\s+/g, ' ').trim().toLowerCase();
+      return s;
+    }
+
+    // Extract plain text from an ExcelJS cell value
+    function extractCellText(val) {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'object') {
+        if (Array.isArray(val.richText)) {
+          return val.richText.map((part) => part.text || '').join('');
+        }
+        if (val.result !== undefined && val.result !== null) {
+          return String(val.result);
+        }
+        if (val.text !== undefined) {
+          return String(val.text);
+        }
+      }
+      return String(val);
+    }
+
+    // Extract numeric score (0..20) from an ExcelJS cell value
+    function extractCellNumber(val) {
+      const raw = extractCellText(val).trim().replace(',', '.');
+      if (raw === '') return null;
+      const n = Number(raw);
+      return (!isNaN(n) && n >= 0 && n <= 20) ? n : null;
+    }
+
+    // Load Administration Excel Workbook with ExcelJS
+    async function handleAdminFile(file) {
+      try {
+        if (!window.ExcelJS) {
+          throw new Error('مكتبة ExcelJS غير محملة');
+        }
+        const buffer = await file.arrayBuffer();
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buffer);
+
+        state.excelJsWorkbook = wb;
+        state.adminFileName = file.name;
+
+        document.getElementById('admin-file-badge').textContent = 'تم التحميل بنجاح ✓';
+        document.getElementById('admin-file-badge').className = 'text-xs font-bold text-emerald-600';
+        const infoBox = document.getElementById('admin-file-info');
+        infoBox.textContent = `الملف: ${file.name} (${wb.worksheets.length} أوراق/أفواج — التنسيق الأصلي محفوظ)`;
+        infoBox.classList.remove('hidden');
+
+        extractAdminStudentsFromExcelJS(true);
+        matchAndCalculate();
+        showToast(`تم فتح ملف الإدارة (${state.adminStudents.length} تلميذ) مع الحفاظ على تنسيقه الأصلي`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('تعذرت قراءة ملف الإدارة بصيغة .xlsx. تأكد من حفظه كـ Excel Workbook (.xlsx).', 'error');
+      }
+    }
+
+    // Scan ExcelJS Worksheets for Student Rows
+    function extractAdminStudentsFromExcelJS(autoDetectRow = false) {
+      if (!state.excelJsWorkbook) return;
+      const students = [];
+      const sheetSelect = document.getElementById('filter-sheet');
+      sheetSelect.innerHTML = '<option value="ALL">جميع الأفواج / الأوراق</option>';
+
+      let detectedStartRow = parseInt(document.getElementById('start-row-input').value, 10) || 9;
+
+      state.excelJsWorkbook.worksheets.forEach((ws) => {
+        let cols = { id: 1, last: 2, first: 3, eval: 5, devoir: 6, examen: 7, appr: 8 };
+        let sheetStartRow = detectedStartRow;
+
+        const maxScanRow = Math.min(15, ws.rowCount);
+        for (let r = 1; r <= maxScanRow; r++) {
+          const row = ws.getRow(r);
+          let foundLast = -1;
+          let foundFirst = -1;
+          for (let c = 1; c <= Math.min(15, ws.columnCount); c++) {
+            const txt = extractCellText(row.getCell(c).value).trim();
+            if (txt.includes('اللقب')) foundLast = c;
+            if (txt.includes('الاسم')) foundFirst = c;
+            if (txt.includes('التعريف')) cols.id = c;
+            if (txt.includes('تقويم') || txt.includes('النشاطات')) cols.eval = c;
+            if (txt.includes('الفرض')) cols.devoir = c;
+            if (txt.includes('الاختبار') || txt.includes('الإختبار')) cols.examen = c;
+            if (txt.includes('التقدير')) cols.appr = c;
+          }
+          if (foundLast !== -1 && foundFirst !== -1) {
+            cols.last = foundLast;
+            cols.first = foundFirst;
+            if (autoDetectRow && r + 1 >= 2) {
+              sheetStartRow = r + 1;
+              document.getElementById('start-row-input').value = sheetStartRow;
+            }
+            break;
+          }
+        }
+
+        let countInSheet = 0;
+        for (let r = sheetStartRow; r <= ws.rowCount; r++) {
+          const row = ws.getRow(r);
+          const studentId = extractCellText(row.getCell(cols.id).value).trim();
+          const lastName = extractCellText(row.getCell(cols.last).value).trim();
+          const firstName = extractCellText(row.getCell(cols.first).value).trim();
+
+          if (!lastName && !firstName) continue;
+          if (lastName === 'اللقب' || firstName === 'الاسم') continue;
+
+          const origEval = extractCellNumber(row.getCell(cols.eval).value);
+          const origDev = extractCellNumber(row.getCell(cols.devoir).value);
+          const origExa = extractCellNumber(row.getCell(cols.examen).value);
+          const origAppr = extractCellText(row.getCell(cols.appr).value).trim();
+
+          students.push({
+            sheetName: ws.name,
+            rowNumber: r,
+            cols,
+            id: studentId,
+            lastName,
+            firstName,
+            evalGrade: origEval,
+            origDevoir: origDev,
+            origExamen: origExa,
+            origAppr,
+            devoir: origDev,
+            examen: origExa,
+            appreciation: origAppr,
+            customNote: false,
+            refScore: null,
+            matched: false,
+            matchedEntryIdx: null
+          });
+          countInSheet++;
+        }
+
+        if (countInSheet > 0) {
+          const opt = document.createElement('option');
+          opt.value = ws.name;
+          opt.textContent = `الفوج: ${ws.name} (${countInSheet} تلميذ)`;
+          sheetSelect.appendChild(opt);
+        }
+      });
+
+      state.adminStudents = students;
+    }
+
+    // Register Extracted Grade Record
+    function registerGradeEntry(rawName, n1, n2 = null, studentId = '') {
+      if (n1 === null || isNaN(n1) || n1 < 0 || n1 > 20) return;
+      if (n2 !== null && (isNaN(n2) || n2 < 0 || n2 > 20)) n2 = null;
+
+      let gradeA = n1;
+      let gradeB = n2;
+      if (state.isSwapped && gradeB !== null) {
+        [gradeA, gradeB] = [gradeB, gradeA];
+      }
+
+      const norm = normalizeArabic(rawName);
+      if ((!norm || norm.length < 2) && !studentId) return;
+
+      const idx = state.extractedGradesList.length;
+      const parts = norm ? norm.split(' ').filter(Boolean) : [];
+      const entry = {
+        idx,
+        rawName: rawName.trim() || `تلميذ (${studentId})`,
+        norm,
+        parts,
+        id: studentId.trim(),
+        n1: gradeA,
+        n2: gradeB
+      };
+
+      state.extractedGradesList.push(entry);
+
+      if (studentId && studentId.length >= 6) {
+        state.extractedIdMap.set(studentId.trim(), entry);
+      }
+
+      if (norm) {
+        state.extractedGradesMap.set(norm, entry);
+        if (parts.length >= 2) {
+          const reversed = [...parts].reverse().join(' ');
+          if (!state.extractedGradesMap.has(reversed)) state.extractedGradesMap.set(reversed, entry);
+
+          const firstLast = `${parts[0]} ${parts[parts.length - 1]}`;
+          const lastFirst = `${parts[parts.length - 1]} ${parts[0]}`;
+          if (!state.extractedGradesMap.has(firstLast)) state.extractedGradesMap.set(firstLast, entry);
+          if (!state.extractedGradesMap.has(lastFirst)) state.extractedGradesMap.set(lastFirst, entry);
+        }
+      }
+    }
+
+    // Rebuild Extracted Grades List from Stored Raw Lines
+    function rebuildExtractedFromRawLines() {
+      state.extractedGradesMap.clear();
+      state.extractedIdMap.clear();
+      state.extractedGradesList = [];
+      state.rawExtractedLines.forEach((line) => {
+        if (line.includes(' | ')) {
+          parsePipeDelimitedRow(line);
+        } else {
+          parseLineTextForGrades(line);
+        }
+      });
+    }
+
+    // Parse Pipe-Delimited Table/Excel Row
+    function parsePipeDelimitedRow(rawLine) {
+      const cells = rawLine.split(' | ').map((s) => s.trim()).filter(Boolean);
+      const textParts = [];
+      const numericParts = [];
+      let foundId = '';
+
+      cells.forEach((valStr) => {
+        const cleanNumStr = valStr.replace(',', '.');
+        if (/^\d{8,}$/.test(cleanNumStr)) {
+          foundId = cleanNumStr;
+          return;
+        }
+        const num = Number(cleanNumStr);
+        if (!isNaN(num) && num >= 0 && num <= 20) {
+          numericParts.push(num);
+        } else if (/[\u0600-\u06FFa-zA-Z]/.test(valStr)) {
+          if (!['اللقب', 'الاسم', 'الفرض', 'الاختبار', 'المعدل', 'التقدير', 'الرقم'].includes(valStr)) {
+            textParts.push(valStr);
+          }
+        }
+      });
+
+      if ((textParts.length >= 1 || foundId) && numericParts.length >= 1) {
+        let grades = numericParts;
+        if (grades.length >= 3 && Number.isInteger(grades[0]) && grades[0] >= 1) {
+          grades = grades.slice(1);
+        }
+        registerGradeEntry(textParts.join(' '), grades[0], grades.length >= 2 ? grades[1] : null, foundId);
+      }
+    }
+
+    // Handle Grades Source File (PDF / Excel / Word .docx / CSV / TXT)
+    async function handleGradesFile(file) {
+      try {
+        state.extractedGradesMap.clear();
+        state.extractedIdMap.clear();
+        state.extractedGradesList = [];
+        state.rawExtractedLines = [];
+
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (ext === 'pdf') {
+          await parsePdfGrades(file);
+        } else if (ext === 'docx') {
+          await parseDocxGrades(file);
+        } else if (ext === 'doc') {
+          showToast('ملفات Word القديمة (.doc) غير مدعومة مباشرة؛ يُرجى حفظها بصيغة (.docx) أو لصق النص يدوياً.', 'warning');
+          document.getElementById('paste-section').classList.remove('hidden');
+          return;
+        } else if (ext === 'txt') {
+          const text = await file.text();
+          text.split('\n').forEach((line) => {
+            state.rawExtractedLines.push(line);
+            parseLineTextForGrades(line);
+          });
+        } else {
+          await parseExcelGrades(file);
+        }
+
+        document.getElementById('grades-file-badge').textContent = `تم استخراج ${state.extractedGradesList.length} سجل ✓`;
+        document.getElementById('grades-file-badge').className = state.extractedGradesList.length > 0
+          ? 'text-xs font-bold text-sky-600'
+          : 'text-xs font-bold text-amber-600';
+
+        const infoBox = document.getElementById('grades-file-info');
+        infoBox.textContent = `الملف: ${file.name} — عدد السجلات المستخرجة: ${state.extractedGradesList.length}`;
+        infoBox.classList.remove('hidden');
+
+        document.getElementById('btn-toggle-inspector').classList.remove('hidden');
+        updateInspectorUI();
+
+        if (state.extractedGradesList.length === 0) {
+          document.getElementById('inspector-section').classList.remove('hidden');
+          document.getElementById('paste-section').classList.remove('hidden');
+          showToast('لم يتم العثور على نص رقمي واضح في الملف. يمكنك لصق الأسماء والنقاط يدوياً.', 'warning');
+        } else {
+          matchAndCalculate();
+          showToast(`تم استخراج ${state.extractedGradesList.length} سجل نقاط بنجاح!`, 'success');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast(`حدث خطأ أثناء قراءة الملف (${file.name}). يمكنك لصق البيانات يدوياً.`, 'error');
+        document.getElementById('paste-section').classList.remove('hidden');
+      }
+    }
+
+    // Parse Word (.docx) Grades Source File via JSZip + XML DOMParser
+    async function parseDocxGrades(file) {
+      if (!window.JSZip) {
+        throw new Error('مكتبة JSZip لقراءة ملفات Word (.docx) غير محملة');
+      }
+      const buffer = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(buffer);
+      const docXmlFile = zip.file('word/document.xml');
+      if (!docXmlFile) {
+        throw new Error('تعذر العثور على محتوى word/document.xml داخل ملف Word');
+      }
+
+      const xmlText = await docXmlFile.async('string');
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+
+      const getElementText = (el, separator = ' ') => {
+        const tNodes = Array.from(el.getElementsByTagNameNS('*', 't'));
+        return tNodes.map((t) => t.textContent || '').join(separator).replace(/\s+/g, ' ').trim();
+      };
+
+      const tableRows = Array.from(xmlDoc.getElementsByTagNameNS('*', 'tr'));
+      const handledParagraphs = new Set();
+
+      tableRows.forEach((tr) => {
+        Array.from(tr.getElementsByTagNameNS('*', 'p')).forEach((p) => handledParagraphs.add(p));
+        const cells = Array.from(tr.getElementsByTagNameNS('*', 'tc'))
+          .map((tc) => getElementText(tc, ' '))
+          .filter((txt) => txt !== '');
+
+        if (cells.length >= 2) {
+          const pipeLine = cells.join(' | ');
+          state.rawExtractedLines.push(pipeLine);
+          parsePipeDelimitedRow(pipeLine);
+        }
+      });
+
+      const allParagraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
+      allParagraphs.forEach((p) => {
+        if (handledParagraphs.has(p)) return;
+        const lineText = getElementText(p, ' ');
+        if (lineText) {
+          state.rawExtractedLines.push(lineText);
+          parseLineTextForGrades(lineText);
+        }
+      });
+    }
+
+    // Parse Excel Grades Source File via SheetJS
+    async function parseExcelGrades(file) {
+      if (!window.XLSX) {
+        throw new Error('مكتبة SheetJS لقراءة ملفات Excel غير محملة');
+      }
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+
+      wb.SheetNames.forEach((sheetName) => {
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+        rows.forEach((row) => {
+          if (!Array.isArray(row) || row.length < 2) return;
+          const rawLine = row.filter((c) => c !== '').join(' | ');
+          if (rawLine) {
+            state.rawExtractedLines.push(rawLine);
+            parsePipeDelimitedRow(rawLine);
+          }
+        });
+      });
+    }
+
+    // Parse PDF Grades Source File via PDF.js
+    async function parsePdfGrades(file) {
+      if (!window.pdfjsLib) {
+        throw new Error('مكتبة PDF.js لقراءة ملفات PDF غير محملة');
+      }
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+
+        const linesMap = new Map();
+        textContent.items.forEach((item) => {
+          const str = item.str.trim();
+          if (!str) return;
+          const y = Math.round(item.transform[5] / 5) * 5;
+          const x = item.transform[4];
+          if (!linesMap.has(y)) linesMap.set(y, []);
+          linesMap.get(y).push({ x, str });
+        });
+
+        const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+        sortedYs.forEach((y) => {
+          const items = linesMap.get(y).sort((a, b) => b.x - a.x);
+          const lineText = items.map((i) => i.str).join(' ');
+          state.rawExtractedLines.push(lineText);
+          parseLineTextForGrades(lineText);
+        });
+      }
+    }
+
+    // Parse a Single Line of Text (from PDF, Word, or Paste)
+    function parseLineTextForGrades(lineText) {
+      if (!lineText || lineText.trim().length < 3) return;
+
+      const idMatch = lineText.match(/\b\d{8,}\b/);
+      const foundId = idMatch ? idMatch[0] : '';
+
+      let cleaned = lineText
+        .replace(/\b\d{8,}\b/g, ' ')
+        .replace(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/g, ' ')
+        .replace(/\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b/g, ' ');
+
+      const numMatches = cleaned.match(/\b(?:20(?:[.,]0+)?|[01]?\d(?:[.,]\d{1,2})?)\b/g);
+      if (!numMatches || numMatches.length === 0) return;
+
+      let nums = numMatches
+        .map((n) => parseFloat(n.replace(',', '.')))
+        .filter((n) => !isNaN(n) && n >= 0 && n <= 20);
+
+      if (nums.length === 0) return;
+
+      const namePart = cleaned
+        .replace(/[0-9.,/\\\-_|():;\[\]]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (namePart.length < 3 && !foundId) return;
+
+      if (namePart.includes('اللقب') || namePart.includes('الفرض') || namePart.includes('الاختبار') || namePart.includes('الجمهورية')) {
+        return;
+      }
+
+      if (nums.length >= 3 && Number.isInteger(nums[0]) && nums[0] >= 1) {
+        nums = nums.slice(1);
+      }
+
+      const colOrder = document.getElementById('pdf-col-order').value;
+      let n1 = nums[0];
+      let n2 = nums.length >= 2 ? nums[1] : null;
+
+      if (n2 !== null && colOrder === 'second_first') {
+        [n1, n2] = [n2, n1];
+      }
+
+      registerGradeEntry(namePart, n1, n2, foundId);
+    }
+
+    // Update Diagnostic Inspector UI
+    function updateInspectorUI() {
+      document.getElementById('inspector-count').textContent = state.extractedGradesList.length;
+      const listEl = document.getElementById('inspector-parsed-list');
+      listEl.innerHTML = '';
+
+      if (state.extractedGradesList.length === 0) {
+        listEl.innerHTML = '<div class="text-rose-600 font-bold">لم يتم استخراج أي سجل نقاط بعد.</div>';
+      } else {
+        state.extractedGradesList.slice(0, 100).forEach((item, i) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between py-1 px-2 rounded bg-slate-50 border border-slate-100';
+          row.innerHTML = `
+            <span class="font-bold text-slate-800">${i + 1}. ${item.rawName}</span>
+            <span class="font-mono font-bold text-sky-700">
+              ${item.n2 !== null ? `فرض: ${item.n1} | اختبار: ${item.n2}` : `نقطة: ${item.n1}`}
+            </span>
+          `;
+          listEl.appendChild(row);
+        });
+      }
+
+      document.getElementById('inspector-raw-text').textContent =
+        state.rawExtractedLines.slice(0, 80).join('\n') || 'لا يوجد نص خام.';
+    }
+
+    // Match Students and Calculate Appreciations
+    function matchAndCalculate() {
+      if (state.adminStudents.length === 0) return;
+
+      const fillMode = document.querySelector('input[name="fillMode"]:checked').value;
+      const basis = document.getElementById('appreciation-basis').value;
+
+      state.adminStudents.forEach((student) => {
+        student.devoir = student.origDevoir;
+        student.examen = student.origExamen;
+        student.appreciation = student.origAppr;
+        student.matched = false;
+
+        let entry = null;
+
+        if (student.matchedEntryIdx !== null && state.extractedGradesList[student.matchedEntryIdx]) {
+          entry = state.extractedGradesList[student.matchedEntryIdx];
+        } else {
+          if (student.id && state.extractedIdMap.has(student.id)) {
+            entry = state.extractedIdMap.get(student.id);
+          }
+
+          if (!entry) {
+            const key1 = normalizeArabic(`${student.lastName} ${student.firstName}`);
+            const key2 = normalizeArabic(`${student.firstName} ${student.lastName}`);
+            entry = state.extractedGradesMap.get(key1) || state.extractedGradesMap.get(key2);
+
+            if (!entry && state.extractedGradesList.length > 0) {
+              const targetTokens = key1.split(' ').filter((t) => t.length >= 2);
+              if (targetTokens.length >= 2) {
+                entry = state.extractedGradesList.find((item) =>
+                  targetTokens.every((tok) => item.parts.includes(tok))
+                );
+              }
+            }
+          }
+        }
+
+        if (entry) {
+          student.matched = true;
+          if (fillMode === 'devoir_only') {
+            student.devoir = entry.n1;
+          } else if (fillMode === 'exam_only') {
+            student.examen = entry.n2 !== null ? entry.n2 : entry.n1;
+          } else if (fillMode === 'both') {
+            student.devoir = entry.n1;
+            if (entry.n2 !== null) {
+              student.examen = entry.n2;
+            }
+          } else if (fillMode === 'appreciation_only') {
+            if (student.devoir === null && student.examen === null) {
+              student.devoir = entry.n1;
+              if (entry.n2 !== null) student.examen = entry.n2;
+            }
+          }
+        }
+
+        computeStudentAppreciation(student, fillMode, basis);
+      });
+
+      updateDashboardUI();
+    }
+
+    // Compute Appreciation Based on Selected Mode and Basis
+    function computeStudentAppreciation(student, fillMode, basis) {
+      let refScore = null;
+
+      if (basis === 'devoir_only') {
+        refScore = student.devoir;
+      } else if (basis === 'exam_only') {
+        refScore = student.examen;
+      } else if (basis === 'avg_fe') {
+        if (student.devoir !== null && student.examen !== null) {
+          refScore = (student.devoir + student.examen) / 2;
+        } else if (student.devoir !== null) {
+          refScore = student.devoir;
+        } else if (student.examen !== null) {
+          refScore = student.examen;
+        }
+      } else if (basis === 'avg_efg') {
+        const vals = [student.evalGrade, student.devoir, student.examen].filter((v) => v !== null && !isNaN(v));
+        if (vals.length > 0) {
+          refScore = vals.reduce((a, b) => a + b, 0) / vals.length;
+        }
+      } else {
+        if (fillMode === 'devoir_only') {
+          refScore = student.devoir;
+        } else if (fillMode === 'exam_only') {
+          refScore = student.examen;
+        } else {
+          if (student.devoir !== null && student.examen !== null) {
+            refScore = (student.devoir + student.examen) / 2;
+          } else {
+            refScore = student.examen !== null ? student.examen : student.devoir;
+          }
+        }
+      }
+
+      student.refScore = refScore !== null ? Number(refScore.toFixed(2)) : null;
+      if (!student.customNote) {
+        if (student.refScore !== null) {
+          student.appreciation = getAppreciation(student.refScore);
+        } else if (!student.matched) {
+          student.appreciation = student.origAppr || '';
+        }
+      }
+    }
+
+    // Update KPIs and Table
+    function updateDashboardUI() {
+      const dashboard = document.getElementById('results-dashboard');
+      if (state.adminStudents.length === 0) {
+        dashboard.classList.add('hidden');
+        return;
+      }
+      dashboard.classList.remove('hidden');
+
+      const fillMode = document.querySelector('input[name="fillMode"]:checked').value;
+      const modeNames = {
+        devoir_only: 'الفرض /20 (العمود F) والتقديرات (العمود H)',
+        exam_only: 'الاختبار /20 (العمود G) والتقديرات (العمود H)',
+        both: 'الفرض /20 (F) والاختبار /20 (G) والتقديرات (H)',
+        appreciation_only: 'التقديرات (العمود H) فقط دون تغيير نقاط الفرض أو الاختبار'
+      };
+      document.getElementById('download-banner-desc').textContent =
+        `وضع التعبئة الحالي: يكتب في ${modeNames[fillMode]} داخل نفس ورقة الإدارة الأصلية دون تغيير تصميمها.`;
+
+      const total = state.adminStudents.length;
+      const filledStudents = state.adminStudents.filter((s) => (s.appreciation && s.appreciation.trim() !== '') || s.devoir !== null || s.examen !== null);
+      const unmatchedCount = total - filledStudents.length;
+
+      const scores = filledStudents.map((s) => s.refScore).filter((v) => v !== null && !isNaN(v));
+      const avg = scores.length > 0 ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : '0.00';
+
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-matched').textContent = filledStudents.length;
+      document.getElementById('kpi-unmatched').textContent = unmatchedCount;
+      document.getElementById('kpi-average').textContent = avg;
+
+      renderPreviewTable();
+    }
+
+    // Render Interactive Preview Table
+    function renderPreviewTable() {
+      const tbody = document.getElementById('preview-tbody');
+      const selectedSheet = document.getElementById('filter-sheet').value;
+      const selectedStatus = document.getElementById('filter-status').value;
+
+      tbody.innerHTML = '';
+
+      const extractedOptionsHtml = state.extractedGradesList.length > 0
+        ? `<option value="">-- اختر يدوياً من ملف النقاط --</option>` +
+          state.extractedGradesList.map((item) =>
+            `<option value="${item.idx}">${item.rawName} (${item.n2 !== null ? `${item.n1} / ${item.n2}` : item.n1})</option>`
+          ).join('')
+        : '';
+
+      state.adminStudents.forEach((student, idx) => {
+        const isFilled = student.appreciation !== '';
+        if (selectedSheet !== 'ALL' && student.sheetName !== selectedSheet) return;
+        if (selectedStatus === 'MATCHED' && !isFilled) return;
+        if (selectedStatus === 'UNMATCHED' && isFilled) return;
+
+        const tr = document.createElement('tr');
+        tr.className = isFilled ? 'hover:bg-emerald-50/40 transition' : 'bg-amber-50/40 hover:bg-amber-50/70 transition';
+
+        const badgeClass = getAppreciationBadgeClass(student.refScore);
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-xs font-bold text-slate-500">${student.sheetName}</td>
+          <td class="py-2.5 px-3 font-bold text-slate-800">${student.lastName}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-700">${student.firstName}</td>
+          <td class="py-2.5 px-3 text-center text-xs font-bold text-slate-500">${student.evalGrade !== null ? student.evalGrade : '-'}</td>
+          <td class="py-2.5 px-3 text-center bg-emerald-50/30">
+            <input type="number" step="0.25" min="0" max="20" value="${student.devoir !== null ? student.devoir : ''}"
+              data-idx="${idx}" data-field="devoir"
+              class="grade-input w-20 px-2 py-1 text-center rounded-lg border border-slate-300 font-bold text-slate-800 focus:outline-none focus:border-emerald-500" />
+          </td>
+          <td class="py-2.5 px-3 text-center bg-sky-50/30">
+            <input type="number" step="0.25" min="0" max="20" value="${student.examen !== null ? student.examen : ''}"
+              data-idx="${idx}" data-field="examen"
+              class="grade-input w-20 px-2 py-1 text-center rounded-lg border border-slate-300 font-bold text-slate-800 focus:outline-none focus:border-sky-500" />
+          </td>
+          <td class="py-2.5 px-3">
+            <input type="text" value="${student.appreciation || ''}" placeholder="— ملاحظة / تقدير —"
+              data-idx="${idx}"
+              class="appr-input w-44 px-2.5 py-1.5 rounded-lg text-xs font-bold ${badgeClass} focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+          </td>
+          <td class="py-2.5 px-3">
+            ${isFilled
+              ? '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">مملوء ✓</span>'
+              : (extractedOptionsHtml
+                  ? `<select data-idx="${idx}" class="manual-link-select max-w-[190px] px-2 py-1 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-slate-700">${extractedOptionsHtml}</select>`
+                  : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">غير مطابق</span>')
+            }
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.querySelectorAll('.grade-input').forEach((input) => {
+        input.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.dataset.idx, 10);
+          const field = e.target.dataset.field;
+          const val = e.target.value.trim();
+          const num = val === '' ? null : Math.min(20, Math.max(0, parseFloat(val)));
+
+          const st = state.adminStudents[idx];
+          st[field] = isNaN(num) ? null : num;
+          st.customNote = false;
+
+          const fillMode = document.querySelector('input[name="fillMode"]:checked').value;
+          const basis = document.getElementById('appreciation-basis').value;
+          computeStudentAppreciation(st, fillMode, basis);
+          updateDashboardUI();
+        });
+      });
+
+      document.querySelectorAll('.manual-link-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const stIdx = parseInt(e.target.dataset.idx, 10);
+          const entryIdx = parseInt(e.target.value, 10);
+          if (!isNaN(entryIdx)) {
+            state.adminStudents[stIdx].matchedEntryIdx = entryIdx;
+            matchAndCalculate();
+            showToast('تم ربط التلميذ وتعبئة نقطته بنجاح', 'success');
+          }
+        });
+      });
+    }
+
+    // Write ONLY Target Cells into the Original ExcelJS Workbook In-Place and Export
+    async function downloadFilledExcel() {
+      if (!state.excelJsWorkbook) {
+        showToast('يرجى تحميل ملف الإدارة (.xlsx) أولاً.', 'warning');
+        return;
+      }
+
+      const fillMode = document.querySelector('input[name="fillMode"]:checked').value;
+      let writtenCount = 0;
+
+      try {
+        state.adminStudents.forEach((student) => {
+          const ws = state.excelJsWorkbook.getWorksheet(student.sheetName);
+          if (!ws) return;
+
+          const row = ws.getRow(student.rowNumber);
+          const cDev = student.cols.devoir;
+          const cExa = student.cols.examen;
+          const cApp = student.cols.appr;
+
+          let rowUpdated = false;
+
+          if (fillMode !== 'appreciation_only' &&
+              (fillMode === 'devoir_only' || fillMode === 'both' || student.devoir !== student.origDevoir) &&
+              student.devoir !== null && !isNaN(student.devoir)) {
+            const cellF = row.getCell(cDev);
+            cellF.value = student.devoir;
+            rowUpdated = true;
+          }
+
+          if (fillMode !== 'appreciation_only' &&
+              (fillMode === 'exam_only' || fillMode === 'both' || student.examen !== student.origExamen) &&
+              student.examen !== null && !isNaN(student.examen)) {
+            const cellG = row.getCell(cExa);
+            cellG.value = student.examen;
+            rowUpdated = true;
+          }
+
+          if (student.appreciation) {
+            const cellH = row.getCell(cApp);
+            cellH.value = student.appreciation;
+            rowUpdated = true;
+          }
+
+          if (rowUpdated) {
+            row.commit();
+            writtenCount++;
+          }
+        });
+
+        const outBuffer = await state.excelJsWorkbook.xlsx.writeBuffer();
+        const blob = new Blob([outBuffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+
+        const baseName = state.adminFileName.replace(/\.(xlsx|xls)$/i, '') || 'كشف_النقاط';
+        const suffixMap = {
+          devoir_only: 'فروض',
+          exam_only: 'اختبارات',
+          both: 'فروض_واختبارات',
+          appreciation_only: 'تقديرات_فقط'
+        };
+        const suffix = suffixMap[fillMode] || 'مملوء';
+        const outputName = `${baseName}_${suffix}_مملوء.xlsx`;
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = outputName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showToast(`تم تنزيل نفس ورقة الإدارة مملوءة (${writtenCount} تلميذ) مع الحفاظ على التنسيق!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('حدث خطأ أثناء حفظ ملف Excel.', 'error');
+      }
+    }
+
+    // Build a Styled Sample Administration Workbook Using ExcelJS for Demo Mode
+    async function loadSampleDemo() {
+      try {
+        if (!window.ExcelJS) {
+          throw new Error('مكتبة ExcelJS غير محملة');
+        }
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('2200003', { views: [{ rightToLeft: true }] });
+
+        const headersTitle = [
+          'الجمهورية الجزائرية الديمقراطية الشعبية',
+          'وزارة التربية الوطنية',
+          'مديرية التربية لولاية عين الدفلى',
+          'متوسطة 11 ديسمبر 1960 (عين الدفلى)',
+          'وثيقة حجز النقاط الخاصة بـ: الفصل الأول السنة الدراسية 2026-2027 الفوج التربوي: ثانية متوسط 3 مادة : المعلوماتية'
+        ];
+
+        headersTitle.forEach((line, idx) => {
+          const r = ws.getRow(idx + 1);
+          ws.mergeCells(idx + 1, 1, idx + 1, 8);
+          const cell = r.getCell(1);
+          cell.value = line;
+          cell.font = { name: 'Arial', size: idx === 4 ? 11 : 12, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+
+        const colHeaders = ['رقم التعريف', 'اللقب', 'الاسم', 'تاريخ الميلاد', 'معدل تقويم النشاطات /20', 'الفرض /20', 'الاختبار /20', 'التقديرات'];
+        const headerRow = ws.getRow(8);
+        headerRow.height = 28;
+        colHeaders.forEach((hText, cIdx) => {
+          const cell = headerRow.getCell(cIdx + 1);
+          cell.value = hText;
+          cell.font = { name: 'Arial', size: 10, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+          cell.border = {
+            top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' }
+          };
+        });
+
+        const sampleStudents = [
+          ['1001344010247500', 'بلوط', 'محمد المخلص', '2013-05-14', 17],
+          ['1001344010089600', 'بن رابح', 'أيهم', '2013-06-05', 15],
+          ['1101344010639500', 'بن رابح', 'عبير', '2013-10-23', 12],
+          ['1101044040272200', 'بوشرف', 'آية', '2010-08-02', 9],
+          ['1101444010051700', 'حشماوي', 'دعاء', '2014-01-23', 16],
+          ['1001244010395100', 'حملاوي', 'محمد رياض', '2012-05-09', 14],
+        ];
+
+        sampleStudents.forEach((stRow, idx) => {
+          const r = ws.getRow(9 + idx);
+          r.height = 22;
+          for (let c = 1; c <= 8; c++) {
+            const cell = r.getCell(c);
+            cell.value = stRow[c - 1] !== undefined ? stRow[c - 1] : null;
+            cell.font = { name: 'Arial', size: 10 };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = {
+              top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' }
+            };
+          }
+        });
+
+        [22, 16, 20, 15, 22, 14, 14, 24].forEach((w, i) => {
+          ws.getColumn(i + 1).width = w;
+        });
+
+        state.excelJsWorkbook = wb;
+        state.adminFileName = 'وثيقة_حجز_النقاط_عين_الدفلى.xlsx';
+        document.getElementById('start-row-input').value = 9;
+
+        document.getElementById('admin-file-badge').textContent = 'نموذج تجريبي ✓';
+        document.getElementById('admin-file-badge').className = 'text-xs font-bold text-emerald-600';
+        const adminInfo = document.getElementById('admin-file-info');
+        adminInfo.textContent = 'تم تحميل نموذج وثيقة الإدارة (الفوج 2200003) بتنسيقه الأصلي';
+        adminInfo.classList.remove('hidden');
+
+        state.rawExtractedLines = [
+          'بلوط محمد المخلص 17.5 18.0',
+          'بن رابح ايهم 14.0 15.0',
+          'بن رابح عبير 11.0 12.0',
+          'بوشرف اية 6.5 7.5',
+          'حشماوي دعاء 16.0 16.5',
+          'حملاوي محمد رياض 13.5 14.0'
+        ];
+        rebuildExtractedFromRawLines();
+
+        document.getElementById('grades-file-badge').textContent = 'تم استخراج 6 سجلات ✓';
+        document.getElementById('grades-file-badge').className = 'text-xs font-bold text-sky-600';
+        const gradesInfo = document.getElementById('grades-file-info');
+        gradesInfo.textContent = 'تم تحميل 6 سجلات نقاط تجريبية';
+        gradesInfo.classList.remove('hidden');
+        document.getElementById('btn-toggle-inspector').classList.remove('hidden');
+
+        updateInspectorUI();
+        extractAdminStudentsFromExcelJS(false);
+        matchAndCalculate();
+        showToast('تم تحميل المثال التجريبي! جرّب التبديل بين الأوضاع الأربعة وتعديل المجالات.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('تعذر تحميل المثال التجريبي. تحقق من اتصال الإنترنت لتحميل مكتبة ExcelJS.', 'error');
+      }
+    }
+
+    // Drag & Drop File Upload Setup
+    function setupDropzone(dropzoneId, inputId, handler) {
+      const dz = document.getElementById(dropzoneId);
+      const inp = document.getElementById(inputId);
+
+      dz.addEventListener('click', () => inp.click());
+      inp.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handler(e.target.files[0]);
+      });
+
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dz.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dz.classList.add('dropzone-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evt) => {
+        dz.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dz.classList.remove('dropzone-active');
+        });
+      });
+
+      dz.addEventListener('drop', (e) => {
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
+      });
+    }
+
+    // Event Listeners
+    document.addEventListener('DOMContentLoaded', () => {
+      setupDropzone('dropzone-admin', 'input-admin', handleAdminFile);
+      setupDropzone('dropzone-grades', 'input-grades', handleGradesFile);
+
+      document.querySelectorAll('input[name="fillMode"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          matchAndCalculate();
+        });
+      });
+
+      document.getElementById('appreciation-basis').addEventListener('change', () => {
+        matchAndCalculate();
+      });
+
+      document.getElementById('btn-swap-grades').addEventListener('click', () => {
+        state.isSwapped = !state.isSwapped;
+        if (state.rawExtractedLines.length > 0) {
+          rebuildExtractedFromRawLines();
+          updateInspectorUI();
+          matchAndCalculate();
+        }
+        showToast(state.isSwapped ? 'تم عكس ترتيب النقطتين (الاختبار أولاً ثم الفرض)' : 'تم إرجاع الترتيب الأصلي (الفرض أولاً ثم الاختبار)', 'info');
+      });
+
+      document.getElementById('start-row-input').addEventListener('change', () => {
+        if (state.excelJsWorkbook) {
+          extractAdminStudentsFromExcelJS(false);
+          matchAndCalculate();
+        }
+      });
+
+      document.getElementById('pdf-col-order').addEventListener('change', () => {
+        if (state.rawExtractedLines.length > 0) {
+          rebuildExtractedFromRawLines();
+          updateInspectorUI();
+          matchAndCalculate();
+          showToast('تم تحديث ترتيب النقطتين وإعادة المطابقة', 'info');
+        }
+      });
+
+      document.getElementById('filter-sheet').addEventListener('change', renderPreviewTable);
+      document.getElementById('filter-status').addEventListener('change', renderPreviewTable);
+      document.getElementById('btn-download-excel').addEventListener('click', downloadFilledExcel);
+      document.getElementById('btn-demo').addEventListener('click', loadSampleDemo);
+
+      document.getElementById('btn-toggle-inspector').addEventListener('click', () => {
+        document.getElementById('inspector-section').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-toggle-paste').addEventListener('click', () => {
+        document.getElementById('paste-section').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-parse-paste').addEventListener('click', () => {
+        const text = document.getElementById('manual-paste-text').value.trim();
+        if (!text) {
+          showToast('يرجى لصق الأسماء والنقاط أولاً.', 'warning');
+          return;
+        }
+        state.rawExtractedLines = text.split('\n');
+        rebuildExtractedFromRawLines();
+
+        document.getElementById('grades-file-badge').textContent = `تم استخراج ${state.extractedGradesList.length} سجل ✓`;
+        document.getElementById('grades-file-badge').className = 'text-xs font-bold text-sky-600';
+        document.getElementById('btn-toggle-inspector').classList.remove('hidden');
+
+        updateInspectorUI();
+        matchAndCalculate();
+        showToast(`تم استخراج ${state.extractedGradesList.length} سجل من النص الملصق`, 'success');
+      });
+
+      function syncRatingConfig() {
+        const parseBound = (id, fallback) => {
+          const raw = document.getElementById(id).value.trim().replace(',', '.');
+          const n = parseFloat(raw);
+          return (!isNaN(n) && n >= 0 && n <= 20) ? n : fallback;
+        };
+
+        ratingConfig.low.min = parseBound('range-low-min', 1);
+        ratingConfig.low.max = parseBound('range-low-max', 8);
+        ratingConfig.low.phrase = document.getElementById('phrase-low').value;
+
+        ratingConfig.mid.min = parseBound('range-mid-min', 10);
+        ratingConfig.mid.max = parseBound('range-mid-max', 12.99);
+        ratingConfig.mid.phrase = document.getElementById('phrase-mid').value;
+
+        ratingConfig.high.min = parseBound('range-high-min', 13);
+        ratingConfig.high.max = parseBound('range-high-max', 15.99);
+        ratingConfig.high.phrase = document.getElementById('phrase-high').value;
+
+        ratingConfig.top.min = parseBound('range-top-min', 16);
+        ratingConfig.top.max = parseBound('range-top-max', 20);
+        ratingConfig.top.phrase = document.getElementById('phrase-top').value;
+
+        state.adminStudents.forEach((st) => { st.customNote = false; });
+        matchAndCalculate();
+      }
+
+      document.querySelectorAll('.phrase-input, .range-input').forEach((inp) => {
+        inp.addEventListener('input', syncRatingConfig);
+        inp.addEventListener('change', syncRatingConfig);
+      });
+
+      document.getElementById('btn-reset-phrases').addEventListener('click', () => {
+        document.getElementById('range-low-min').value = 1;
+        document.getElementById('range-low-max').value = 8;
+        document.getElementById('phrase-low').value = 'عمل دون الوسط';
+
+        document.getElementById('range-mid-min').value = 10;
+        document.getElementById('range-mid-max').value = 12.99;
+        document.getElementById('phrase-mid').value = 'عمل متوسط';
+
+        document.getElementById('range-high-min').value = 13;
+        document.getElementById('range-high-max').value = 15.99;
+        document.getElementById('phrase-high').value = 'جيد جدا وفقك الله';
+
+        document.getElementById('range-top-min').value = 16;
+        document.getElementById('range-top-max').value = 20;
+        document.getElementById('phrase-top').value = 'بارك الله فيك ونفع بك';
+
+        syncRatingConfig();
+        showToast('تمت استعادة مجالات النقاط وعبارات التقدير الافتراضية', 'info');
+      });
+
+      document.addEventListener('change', (e) => {
+        if (e.target && e.target.classList.contains('appr-input')) {
+          const idx = parseInt(e.target.dataset.idx, 10);
+          const st = state.adminStudents[idx];
+          if (st) {
+            st.appreciation = e.target.value;
+            st.customNote = e.target.value.trim() !== '';
+            updateDashboardUI();
+          }
+        }
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.excelJsWorkbook = null;
+        state.adminFileName = '';
+        state.adminStudents = [];
+        state.extractedGradesMap.clear();
+        state.extractedIdMap.clear();
+        state.extractedGradesList = [];
+        state.rawExtractedLines = [];
+        state.isSwapped = false;
+
+        document.getElementById('input-admin').value = '';
+        document.getElementById('input-grades').value = '';
+        document.getElementById('manual-paste-text').value = '';
+        document.getElementById('admin-file-info').classList.add('hidden');
+        document.getElementById('grades-file-info').classList.add('hidden');
+        document.getElementById('inspector-section').classList.add('hidden');
+        document.getElementById('btn-toggle-inspector').classList.add('hidden');
+        document.getElementById('admin-file-badge').textContent = 'في انتظار ملف الإدارة...';
+        document.getElementById('admin-file-badge').className = 'text-xs font-semibold text-slate-400';
+        document.getElementById('grades-file-badge').textContent = 'في انتظار ورقة النقاط...';
+        document.getElementById('grades-file-badge').className = 'text-xs font-semibold text-slate-400';
+        document.getElementById('results-dashboard').classList.add('hidden');
+        showToast('تم مسح جميع البيانات وإعادة ضبط التطبيق.', 'info');
+      });
+    });
+  </script>
+</body>
+</html>
